@@ -1,0 +1,243 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Typewright – typing speed test</title>
+<meta name="description" content="A simple typing speed test. Measure your words per minute and accuracy.">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Courier+Prime:wght@400;700&display=swap" rel="stylesheet">
+<style>
+:root{
+  --bg:#E9EEF1; --ink:#12233B; --mute:#93A3B5; --err:#C23B2E; --accent:#E8A200; --line:#CBD5DE;
+  color-scheme: light;
+}
+@media (prefers-color-scheme: dark){
+  :root{ --bg:#0F1B2D; --ink:#E6EDF5; --mute:#5B6F87; --err:#FF7A6B; --accent:#FFC53D; --line:#223650; color-scheme: dark; }
+}
+*{box-sizing:border-box}
+html,body{margin:0;min-height:100%}
+body{
+  background:var(--bg); color:var(--ink);
+  font-family:"Courier Prime","Courier New",monospace; font-size:18px; line-height:1.4;
+  display:flex; justify-content:center; padding:32px 20px;
+}
+main{width:100%; max-width:860px}
+header{display:flex; flex-wrap:wrap; gap:16px; justify-content:space-between; align-items:baseline; margin-bottom:56px}
+h1{font-size:28px; margin:0; font-weight:700; letter-spacing:-.02em}
+.modes{display:flex; gap:4px}
+button{
+  font:inherit; color:var(--mute); background:none; border:0; padding:6px 12px; cursor:pointer; border-radius:4px;
+}
+button:hover{color:var(--ink)}
+button[aria-pressed="true"]{color:var(--ink); font-weight:700; box-shadow:inset 0 -2px 0 var(--accent)}
+button:focus-visible{outline:2px solid var(--accent); outline-offset:2px}
+
+.live{display:flex; gap:32px; height:48px; align-items:baseline; margin-bottom:12px}
+.live span{font-size:36px; font-weight:700; opacity:0; transition:opacity .2s}
+.live.on span{opacity:1}
+.live small{font-size:14px; font-weight:400; color:var(--mute); margin-left:4px}
+
+.stage{position:relative; height:calc(1.8em * 3 * 1.5); overflow:hidden; font-size:27px; line-height:1.8; cursor:text}
+.words{position:absolute; left:0; right:0; top:0; transition:transform .12s ease-out; word-break:normal; overflow-wrap:anywhere}
+.words span{color:var(--mute)}
+.words span.ok{color:var(--ink)}
+.words span.bad{color:var(--err); text-decoration:underline; text-decoration-thickness:2px}
+.words span.cur{box-shadow:-2px 0 0 var(--accent)}
+.stage.blur .words{filter:blur(4px); opacity:.5}
+.hint{position:absolute; inset:0; display:none; align-items:center; justify-content:center; color:var(--ink); font-size:18px}
+.stage.blur .hint{display:flex}
+#sink{position:fixed; opacity:0; pointer-events:none; left:-999px; top:0; width:1px; height:1px}
+
+.foot{margin-top:40px; color:var(--mute); font-size:15px}
+kbd{font:inherit; border:1px solid var(--line); border-radius:4px; padding:0 6px; color:var(--ink)}
+
+.results{display:none}
+.results.show{display:block}
+.big{display:flex; flex-wrap:wrap; gap:48px; margin-bottom:32px}
+.big div b{display:block; font-size:72px; line-height:1; letter-spacing:-.04em}
+.big div i{font-style:normal; color:var(--mute); font-size:15px}
+.meta{display:flex; flex-wrap:wrap; gap:32px; margin-bottom:28px; color:var(--mute)}
+.meta b{color:var(--ink)}
+svg{width:100%; height:180px; display:block; margin-bottom:28px; overflow:visible}
+.actions{display:flex; gap:8px; align-items:center}
+.actions .primary{background:var(--ink); color:var(--bg); font-weight:700; padding:10px 20px}
+.actions .primary:hover{color:var(--bg); opacity:.88}
+#record{margin-left:auto; color:var(--accent); font-weight:700}
+.hidden{display:none !important}
+@media (max-width:560px){ body{font-size:16px} .stage{font-size:22px} .big div b{font-size:54px} .big{gap:28px} }
+@media (prefers-reduced-motion: reduce){ .words{transition:none} }
+</style>
+</head>
+<body>
+<main>
+  <header>
+    <h1>Typewright</h1>
+    <div class="modes" role="group" aria-label="Test length">
+      <button data-d="15" aria-pressed="false">15s</button>
+      <button data-d="30" aria-pressed="true">30s</button>
+      <button data-d="60" aria-pressed="false">60s</button>
+      <button data-d="120" aria-pressed="false">120s</button>
+    </div>
+  </header>
+
+  <section id="test">
+    <div class="live" id="live" aria-live="off">
+      <span><em id="lt" style="font-style:normal">30</em><small>sec</small></span>
+      <span><em id="lw" style="font-style:normal">0</em><small>wpm</small></span>
+    </div>
+    <div class="stage blur" id="stage" tabindex="0" aria-label="Typing area. Start typing to begin.">
+      <div class="words" id="words"></div>
+      <div class="hint">Click here or press any key to focus</div>
+    </div>
+    <textarea id="sink" autocomplete="off" autocapitalize="off" autocorrect="off" spellcheck="false" aria-hidden="true"></textarea>
+    <p class="foot"><kbd>Tab</kbd> new text &nbsp; <kbd>Esc</kbd> reset &nbsp; The timer starts when you type the first letter.</p>
+  </section>
+
+  <section class="results" id="results">
+    <div class="big">
+      <div><b id="rw">0</b><i>words per minute</i></div>
+      <div><b id="ra">0%</b><i>accuracy</i></div>
+    </div>
+    <div class="meta">
+      <span>Correct characters <b id="rc">0</b></span>
+      <span>Mistakes <b id="rm">0</b></span>
+      <span>Time <b id="rt">0s</b></span>
+      <span id="record" class="hidden">New best for this length</span>
+    </div>
+    <svg id="chart" viewBox="0 0 800 180" preserveAspectRatio="none" role="img" aria-label="Words per minute over time"></svg>
+    <div class="actions">
+      <button class="primary" id="again">Try again</button>
+      <button id="fresh">New text</button>
+      <span id="best" style="margin-left:auto;color:var(--mute)"></span>
+    </div>
+  </section>
+</main>
+
+<script>
+(function(){
+  const WORDS = ("the be to of and a in that have it for not on with he as you do at this but his by from they we say her she or an will my one all would there their what so up out if about who get which go me when make can like time no just him know take people into year your good some could them see other than then now look only come its over think also back after use two how our work first well way even new want because any these give day most us is was are were been has had did said each made find long down may part more many write number sound water little very through much before line right too mean old same tell boy follow came help word again off place small large spell end hand picture turn move try kind built air near study learn plant cover food sun four between state keep eye never last let thought city tree cross farm hard start might story saw far sea draw left late run while press close night real life few north open seem together next white children begin got walk example ease paper group always music those both mark often letter until mile river car feet care second book carry took science eat room friend began idea fish mountain stop once base hear horse cut sure watch color face wood main enough plain girl usual young ready above ever red list though feel talk bird soon body dog family direct pose leave song measure door product black short numeral class wind question happen complete ship area half rock order fire south problem piece told knew pass since top whole king space heard best hour better true during hundred five remember step early hold west ground interest reach fast verb sing listen six table travel less morning ten simple several vowel toward war lay against pattern slow center love person money serve appear road map rain rule govern pull cold notice voice unit power town fine certain fly fall lead cry dark machine note wait plan figure star box noun field rest correct able pound done beauty drive stood contain front teach week final gave green oh quick develop ocean warm free minute strong special mind behind clear tail produce fact street inch multiply nothing course stay wheel full force blue object decide surface deep moon island foot system busy test record boat common gold possible plane stead dry wonder laugh thousand ago ran check game shape equate hot miss brought heat snow tire bring yes distant fill east paint language among").split(" ");
+
+  const $ = id => document.getElementById(id);
+  const wordsEl=$("words"), stage=$("stage"), sink=$("sink"), live=$("live");
+  let duration=30, text="", spans=[], pos=0, started=false, finished=false;
+  let t0=0, tick=null, samples=[], totalKeys=0, errKeys=0;
+
+  function pick(n){
+    let out=[], prev="";
+    for(let i=0;i<n;i++){ let w; do{ w=WORDS[Math.floor(Math.random()*WORDS.length)] }while(w===prev); out.push(w); prev=w; }
+    return out.join(" ");
+  }
+  function append(n){
+    const add=(text? " ":"")+pick(n);
+    for(const ch of add){
+      const s=document.createElement("span"); s.textContent=ch; wordsEl.appendChild(s); spans.push(s);
+    }
+    text+=add;
+  }
+  function reset(newText){
+    clearInterval(tick); started=finished=false; pos=0; totalKeys=errKeys=0; samples=[];
+    if(newText){ text=""; spans=[]; wordsEl.innerHTML=""; append(60); }
+    else { spans.forEach(s=>s.className=""); }
+    wordsEl.style.transform="translateY(0)";
+    $("lt").textContent=duration; $("lw").textContent=0; live.classList.remove("on");
+    $("results").classList.remove("show"); $("test").classList.remove("hidden");
+    mark(); focus();
+  }
+  function focus(){ sink.focus({preventScroll:true}); }
+  function mark(){
+    spans.forEach(s=>s.classList.remove("cur"));
+    const c=spans[pos]; if(!c) return;
+    c.classList.add("cur");
+    const lh=c.offsetHeight||48, line=Math.round(c.offsetTop/lh);
+    wordsEl.style.transform="translateY("+(-Math.max(0,line-1)*lh)+"px)";
+  }
+  function stats(){
+    let ok=0; for(let i=0;i<pos;i++) if(spans[i].classList.contains("ok")) ok++;
+    const mins=Math.max((performance.now()-t0)/60000,1/600);
+    return {ok, wpm:Math.round(ok/5/mins)};
+  }
+  function start(){
+    started=true; t0=performance.now(); live.classList.add("on");
+    let last=0;
+    tick=setInterval(()=>{
+      const el=(performance.now()-t0)/1000, left=Math.max(0,Math.ceil(duration-el));
+      $("lt").textContent=left; $("lw").textContent=stats().wpm;
+      if(Math.floor(el)>last){ last=Math.floor(el); samples.push(stats().wpm); }
+      if(el>=duration) finish();
+    },100);
+  }
+  function type(ch){
+    if(finished) return;
+    if(!started) start();
+    if(pos>=spans.length) return;
+    totalKeys++;
+    const good = ch===text[pos];
+    if(!good) errKeys++;
+    spans[pos].className = good ? "ok" : "bad";
+    pos++;
+    if(spans.length-pos<80) append(30);
+    mark();
+  }
+  function back(){
+    if(finished||pos===0) return;
+    pos--; spans[pos].className=""; mark();
+  }
+  function finish(){
+    finished=true; clearInterval(tick);
+    const {ok,wpm}=stats();
+    let bad=0; for(let i=0;i<pos;i++) if(spans[i].classList.contains("bad")) bad++;
+    const acc = totalKeys? Math.max(0,Math.round((1-errKeys/totalKeys)*100)):100;
+    $("rw").textContent=wpm; $("ra").textContent=acc+"%";
+    $("rc").textContent=ok; $("rm").textContent=errKeys; $("rt").textContent=duration+"s";
+    const key="typewright-best-"+duration;
+    let best=0; try{ best=+localStorage.getItem(key)||0 }catch(e){}
+    const rec = wpm>best && wpm>0;
+    if(rec){ try{ localStorage.setItem(key,wpm) }catch(e){}; best=wpm; }
+    $("record").classList.toggle("hidden",!rec);
+    $("best").textContent="Best at "+duration+"s: "+best+" wpm";
+    chart(samples.length?samples:[wpm]);
+    $("test").classList.add("hidden"); $("results").classList.add("show");
+    $("again").focus();
+  }
+  function chart(a){
+    const W=800,H=180,max=Math.max(...a,10)*1.1;
+    const pts=a.map((v,i)=>[a.length>1? i/(a.length-1)*W : W/2, H-(v/max)*H]);
+    const line=pts.map(p=>p[0].toFixed(1)+","+p[1].toFixed(1)).join(" ");
+    const dots=pts.map(p=>`<circle cx="${p[0]}" cy="${p[1]}" r="4" fill="var(--accent)"/>`).join("");
+    $("chart").innerHTML=
+      `<line x1="0" y1="${H}" x2="${W}" y2="${H}" stroke="var(--line)" stroke-width="2"/>`+
+      `<polyline points="${line}" fill="none" stroke="var(--ink)" stroke-width="2.5" vector-effect="non-scaling-stroke"/>`+dots;
+  }
+
+  // Input handling (works with desktop keyboards and mobile IMEs)
+  sink.addEventListener("beforeinput",e=>{
+    if(!e.cancelable) return;
+    if(e.inputType==="insertText" && e.data){ e.preventDefault(); for(const c of e.data) type(c); }
+    else if(e.inputType==="deleteContentBackward"){ e.preventDefault(); back(); }
+  });
+  sink.addEventListener("input",()=>{ const v=sink.value; sink.value=""; for(const c of v) type(c); });
+  document.addEventListener("keydown",e=>{
+    if(e.key==="Tab"){ e.preventDefault(); reset(true); return; }
+    if(e.key==="Escape"){ e.preventDefault(); reset(false); return; }
+    if(document.activeElement!==sink && !$("results").classList.contains("show") && !e.ctrlKey && !e.metaKey) focus();
+  });
+  stage.addEventListener("click",focus);
+  sink.addEventListener("focus",()=>stage.classList.remove("blur"));
+  sink.addEventListener("blur",()=>{ if(!finished) stage.classList.add("blur"); });
+
+  document.querySelectorAll(".modes button").forEach(b=>b.addEventListener("click",()=>{
+    duration=+b.dataset.d;
+    document.querySelectorAll(".modes button").forEach(x=>x.setAttribute("aria-pressed",x===b));
+    reset(true);
+  }));
+  $("again").addEventListener("click",()=>reset(false));
+  $("fresh").addEventListener("click",()=>reset(true));
+
+  document.fonts && document.fonts.ready.then(mark);
+  reset(true);
+})();
+</script>
+</body>
+</html>
